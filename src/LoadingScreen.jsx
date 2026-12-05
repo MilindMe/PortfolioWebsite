@@ -17,7 +17,8 @@ function band([y,amp,thick],i){
 }
 const ribbon=BANDS.map(band);
 
-// A PSP-style boot screen: a plain dark backdrop with the XMB wave across the middle, and "Loading" beneath it.
+// A PSP-style boot screen: a plain dark backdrop with the XMB wave across the middle, and "Loading" beneath it with a
+// thin bar and percentage showing how far the scene has got.
 export default function LoadingScreen({progress}) {
  const amount=Math.round(Math.min(1,Math.max(0,progress))*100);
  return <div className="loading-screen" role="progressbar" aria-label="Loading the PSP scene" aria-valuemin={0} aria-valuemax={100} aria-valuenow={amount}>
@@ -29,7 +30,9 @@ export default function LoadingScreen({progress}) {
    </svg>)}
   </div>
   <div className="loading-body">
-   <p className="loading-title">Loading<span className="loading-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+   <p className="loading-title">Loading</p>
+   <div className="loading-track" aria-hidden="true"><i style={{transform:`scaleX(${amount/100})`}}/></div>
+   <p className="loading-amount" aria-hidden="true">{amount}%</p>
   </div>
  </div>;
 }

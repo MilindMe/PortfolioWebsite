@@ -41,7 +41,7 @@ const ABOUT_ME = categories[START].items.findIndex(item => item.id === 'bio');
 const OPEN_AFTER = 450;
 // The name's underline follows the theme colour, except where that colour is the page itself: Persona 5's red page
 // takes a black line, and Black Ops II its menu orange.
-const NAME_ACCENTS = {persona5: '#0b0b0b', bo2: '#f47b20'};
+const NAME_ACCENTS = {persona5: '#0b0b0b', bo2: '#ff7d1f'};
 // GTA sets the name in Pricedown. Its licence allows pre-rendered images but not web fonts, so the name is a picture
 // of the text (alt keeps it readable), rendered once from the font and only fetched once GTA is picked.
 const GTA_NAME = '/experiences/gta/name.png';
@@ -208,15 +208,18 @@ export default function App() {
       <p key={nudge} className={`theme-prompt${xmb.unlocked ? ' done' : ''}${nudge ? ' nudge' : ''}`} aria-hidden="true">{xmb.started ? 'Select a theme first' : 'Tap Start to Begin'}</p>
       <XmbA11y state={xmb} onMemo={openMemo} />
       {status === 'error' && <button className="scene-status retry" onClick={retry} aria-label="Unable to load the PSP. Retry" title="Unable to load the PSP. Retry"><RefreshCw size={24} /></button>}
-      {!ROTATION_LOCKED && <button className="reset-view" onClick={() => setReset(value => value + 1)} aria-label="Reset camera view" title="Reset camera view"><RotateCcw size={17} strokeWidth={1.5} /></button>}
-      <button className="sound-toggle" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn menu sounds on' : 'Turn menu sounds off'} title={muted ? 'Sounds off' : 'Sounds on'}>
-        {muted ? <VolumeX size={18} strokeWidth={1.5} /> : <Volume2 size={18} strokeWidth={1.5} />}
-      </button>
       <TrophyToast />
-      <Help colors={themeColors(xmb.theme)} />
-      {/* Each press steps to the next lighting mode, wrapping round. Phones go without it: their layout has no room. */}
-      {!PHONE && <button className="light-toggle" onClick={nextLight} style={{'--turn': `${lightTurns * 120}deg`}}
-        aria-label={`Lighting: ${mode.label}. Change lighting`} title={`Lighting: ${mode.label}`}><BrightnessIcon /></button>}
+      {/* The page's own controls, stacked in the bottom-right corner on the page gutter: help, sound, lighting (each
+          press steps to the next mode; phones go without it) and, when rotation is unlocked, the camera reset. */}
+      <div className="page-controls">
+        <Help colors={themeColors(xmb.theme)} />
+        <button className="page-control sound-toggle" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn menu sounds on' : 'Turn menu sounds off'} title={muted ? 'Sounds off' : 'Sounds on'}>
+          {muted ? <VolumeX size={18} strokeWidth={1.5} /> : <Volume2 size={18} strokeWidth={1.5} />}
+        </button>
+        {!PHONE && <button className="page-control light-toggle" onClick={nextLight} style={{'--turn': `${lightTurns * 120}deg`}}
+          aria-label={`Lighting: ${mode.label}. Change lighting`} title={`Lighting: ${mode.label}`}><BrightnessIcon /></button>}
+        {!ROTATION_LOCKED && <button className="page-control reset-view" onClick={() => setReset(value => value + 1)} aria-label="Reset camera view" title="Reset camera view"><RotateCcw size={17} strokeWidth={1.5} /></button>}
+      </div>
     </main>
     {splash && <LoadingScreen progress={progress} />}
     {PHONE && <PhoneNotice />}
