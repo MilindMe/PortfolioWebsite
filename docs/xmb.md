@@ -208,7 +208,7 @@ const PSP_HALF_WIDTH=1.5, PSP_HALF_HEIGHT=.7;
 - **`ROTATION_LOCKED`**: free rotation is currently **off**. This one flag:
   - disables OrbitControls rotation (`enableRotate`)
   - ignores Shift+arrow rotation
-  - hides the reset-view button and moves the lighting button down to its place
+  - hides the reset-view button (the bottom-right `.page-controls` stack simply closes up)
   - uses a default cursor instead of the grab hand
   - drops the rotation hint from the canvas `aria-label`
 
