@@ -15,11 +15,17 @@ export const SCREEN_W=480, SCREEN_H=270;
 // while the visitor is active but the menu is still, and ~12 fps for the idle waves. A warm frame costs about 2 ms of
 // canvas work, and the 60 fps bursts only last as long as the easing (about a third of a second per move).
 const MOVING_FRAME=1000/60, ACTIVE_FRAME=32, IDLE_FRAME=80, ACTIVE_FOR=4000;
-const SCALE=2, FONT='"Helvetica Neue", Helvetica, Arial, sans-serif', P5_FONT='Anton, Impact, "Arial Narrow", sans-serif';
+const SCALE=2, FONT='Inter, "Helvetica Neue", Helvetica, Arial, sans-serif', P5_FONT='Anton, Impact, "Arial Narrow", sans-serif';
+// Black Ops II's condensed capitals, self-hosted with Inter in styles.css; the canvas redraws once each has loaded.
+const BO2_FONT='"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 const CAT_X=118, CAT_Y=74, CAT_W=78, ROW_H=34, ITEM_Y=CAT_Y+64, ABOVE_Y=CAT_Y-44;
 const EDITORIAL_FONT='Inter, "Helvetica Neue", Helvetica, Arial, sans-serif';
-const TEXT='#dadada', BRIGHT='#ffffff', P5_RED='#e5191c';
-const BODY_TOP=62, BODY_BOTTOM=222, LINE_H=13, SCROLL_STEP=LINE_H*2;
+const TEXT='#dadada', BRIGHT='#ffffff', MUTED='rgba(255,255,255,.62)', P5_RED='#e5191c';
+// Standard detail pages share one left and right margin, and the body reads at 10 px on a 14 px line. Where a body is
+// cut off by the header or footer it fades out over FADE units.
+const MARGIN=32, BODY_TOP=64, BODY_BOTTOM=230, LINE_H=14, SCROLL_STEP=LINE_H*2, FADE=12;
+// The footer row overlays share: links on the left, the ✕/○ hint on the right.
+const FOOT_Y=248;
 // An open folder slides its column this far left and lists its entries this far right of the folder icon.
 const FOLDER_SHIFT=70, FOLDER_GAP=72;
 // Clear outgoing Start/folder labels before revealing incoming text (~85 ms into opening).
@@ -31,7 +37,7 @@ const FLOAT_GAP=12, GRID_GAP=8;
 const SKYLINE=[[0,34,22],[30,20,40],[48,40,28],[86,16,56],[100,46,34],[150,26,18],[174,38,46],[210,22,30],[236,50,62],[284,30,24],
  [312,24,44],[334,44,30],[376,18,52],[392,40,26],[430,26,38],[454,30,20]], HORIZON=196;
 // Black Ops II skin: Nuketown behind the menu, with the focused item in the game's orange.
-const NUKETOWN='/experiences/bo2/nuketown.jpg', BO2_ORANGE='#f47b20';
+const NUKETOWN='/experiences/bo2/nuketown.jpg', BO2_ORANGE='#ff7d1f', BO2_TEAL='#8fcfc8';
 // Button Rush: the PSP's face-button colours, the sequence tiles' size and row, and when the clock turns red (ms left).
 const FACE={triangle:'#4fd1a5',circle:'#ff6b72',cross:'#7eb4ff',square:'#f39ad6'};
 const TILE=40, TILE_GAP=8, TILE_Y=146, HURRY=1500;
@@ -66,9 +72,11 @@ function wrap(ctx,text,width){
 // current timeline dot. An image floated left or right sits beside the blocks after it, which wrap line by line in
 // the room left until they pass its bottom; images load later, so every box has a fixed size here.
 export function layoutPage(ctx,{body,blocks},width,style){
- const {accent,headFont,headH}=style;
+ const {accent,headFont,headH}=style, headColor=style.headColor??accent;
  const family=style.fontFamily??FONT, bodySize=style.bodySize??10, bodyLineH=style.bodyLineH??LINE_H;
  const muted=style.muted??TEXT;
+ // Skins set the timeline's roles (font, line height, case) and companies' colour; see pageStyle().
+ const roleFont=style.roleFont??`600 11.5px ${family}`, roleCase=style.roleCase??(text=>text);
  const ops=[];let y=0, float=null;
  const beside=()=>float&&y<float.bottom?float:null;
  // How far a line starting now is pushed right by a left float, and how much narrower any float makes it.
@@ -92,17 +100,18 @@ export function layoutPage(ctx,{body,blocks},width,style){
   ...(op.y===undefined?{}:{y:op.y+dy}),...(op.rail?{y1:op.y1+dy,y2:op.y2+dy}:{})}));
  const bullet=(value,x)=>{
   if(style.listMarker==='bar')ops.push({rule:true,x:x+indent(),y:y+1,w:1.2,h:9,color:accent});
-  else ops.push({dot:true,x:x+2+indent(),y:y+5.5,r:1.3,color:muted});
-  text(value,x+(style.listMarker==='bar'?7:9),`${bodySize}px ${family}`,style.listColor??muted);
+  else ops.push({dot:true,x:x+2+indent(),y:y+bodyLineH/2-1,r:1.3,color:style.editorial?muted:MUTED});
+  text(value,x+(style.listMarker==='bar'?7:style.editorial?9:10),`${bodySize}px ${family}`,style.listColor??muted);
   y+=style.listGap??0;
  };
  const clear=()=>{if(float){y=Math.max(y,float.bottom);float=null;}};
  let floated=false;
  (blocks??[{type:'p',text:body??''}]).forEach((block,i)=>{
   // A floated image starts level with whatever follows it, so neither takes the usual gap between blocks.
-  if(i&&!floated&&!(block.type==='image'&&block.align))y+=block.type==='h'?12:style.blockGap??6;
+  // Sections get a clear break above their heading; blocks within a section sit closer.
+  if(i&&!floated&&!(block.type==='image'&&block.align))y+=block.type==='h'?(style.editorial?12:16):style.blockGap??(style.editorial?6:8);
   floated=false;
-  if(block.type==='h'){text(block.text.toUpperCase(),0,headFont,accent,headH,style.headingTracking??0);if(style.headingRule!==false)ops.push({rule:true,x:indent(),y,w:24,color:accent});y+=6;}
+  if(block.type==='h'){text(block.text.toUpperCase(),0,headFont,headColor,headH,style.headingTracking??0);if(style.headingRule!==false){ops.push({rule:true,x:indent(),y,w:24,color:accent});y+=6;}else y+=style.editorial?6:2;}
   else if(block.type==='p')text(block.text,0,`${bodySize}px ${family}`,muted);
   else if(block.type==='list')block.items.forEach(item=>bullet(item,2));
   else if(block.type==='image'){
@@ -143,7 +152,9 @@ export function layoutPage(ctx,{body,blocks},width,style){
      if(item.image){ops.push({image:true,src:item.image,x,y,w,h:imageH,fit:item.fit??'cover',round:6,top:true});at+=imageH;}
      const inset=block.variant==='plain'?0:6;
      at+=inset;
-     for(const [value,font,color,lineH] of [[item.title,style.editorial?`500 9px ${family}`:`bold 10px ${family}`,style.ink??BRIGHT,style.editorial?11:12],[item.text,`${style.editorial?8:8.5}px ${family}`,muted,style.editorial?10:11]]){
+     const plain=block.variant==='plain'&&!style.editorial;
+     for(const [value,font,color,lineH] of [[plain?roleCase(item.title??''):item.title,style.editorial?`500 9px ${family}`:plain?roleFont:`600 10px ${family}`,style.ink??BRIGHT,style.editorial?11:plain?(style.roleH??15):13],
+      [item.text,style.editorial?`8px ${family}`:plain?`500 9.5px ${family}`:`8.5px ${family}`,plain?(style.orgColor??TEXT):muted,style.editorial?10:plain?14:12]]){
       if(!value)continue;
       ctx.font=font;
       for(const line of wrap(ctx,value,w-inset*2)){ops.push({text:line,x:x+inset,y:at,font,color});at+=lineH;}
@@ -160,30 +171,31 @@ export function layoutPage(ctx,{body,blocks},width,style){
    if(block.layout==='grid'){
     clear();
     const periodWidth=width*.3, gutter=12, positionX=periodWidth+gutter;
-    text('PERIOD',0,`bold 8px ${FONT}`,accent,12);
-    ops.push({text:'ROLE / COMPANY',x:positionX,y:y-12,font:`bold 8px ${FONT}`,color:accent});
-    y+=4;
+    const labelFont=style.editorial?`bold 8px ${FONT}`:headFont, labelTracking=style.headingTracking??0;
+    text('PERIOD',0,labelFont,headColor,12,labelTracking);
+    ops.push({text:'ROLE / COMPANY',x:positionX,y:y-12,font:labelFont,color:headColor,tracking:labelTracking});
+    y+=6;
     block.entries.forEach(entry=>{
-     const period=layoutPage(ctx,{body:entry.when},periodWidth-4,style);
+     const period=layoutPage(ctx,{body:entry.when},periodWidth-4,{...style,...(style.editorial?{}:{muted:MUTED})});
      const position=layoutPage(ctx,{blocks:[{type:'grid',columns:1,variant:'plain',items:[{title:entry.role,text:entry.org}]},
       ...(entry.points?.length?[{type:'list',items:entry.points}]:[])]},width-positionX,style);
-     const rowHeight=Math.max(period.height,position.height)+12;
-     ops.push({rule:true,x:0,y,w:width,color:'rgba(255,255,255,.25)'});
+     const rowHeight=Math.max(period.height,position.height)+14;
+     ops.push({rule:true,x:0,y,w:width,h:.6,color:style.editorial?'rgba(255,255,255,.25)':'rgba(255,255,255,.2)'});
      place(period,0,y+6);place(position,positionX,y+6);y+=rowHeight;
     });
     return;
    }
    let previous=null;
    block.entries.forEach((entry,j)=>{
-    if(j)y+=12;
+    if(j)y+=16;
     const dotY=y+5;
     if(previous!==null)ops.push({rail:true,x:5,y1:previous+5,y2:dotY-5});
     ops.push({dot:true,x:5,y:dotY,r:3.4,color:entry.current?accent:BRIGHT,ring:!entry.current});
     previous=dotY;
-    text(entry.when,18,`8.5px ${FONT}`,'rgba(255,255,255,.6)',12);
-    text(entry.role,18,`bold 11.5px ${FONT}`,BRIGHT,14);
-    if(entry.org)text(entry.org,18,`italic 9.5px ${FONT}`,TEXT,13);
-    y+=3;
+    text(entry.when,18,`500 8.5px ${FONT}`,MUTED,13,.3);
+    text(roleCase(entry.role),18,roleFont,BRIGHT,style.roleH??15);
+    if(entry.org)text(entry.org,18,`500 9.5px ${FONT}`,style.orgColor??TEXT,14);
+    y+=4;
     entry.points?.forEach(point=>bullet(point,18));
    });
   }
@@ -197,6 +209,8 @@ export class XmbRenderer{
   // out is the texture; ctx targets the cached menu or overlay while helpers draw; backdrop holds the waves.
   this.out=layer(SCREEN_W*SCALE,SCREEN_H*SCALE);this.canvas=this.out.canvas;
   this.ctx=layer(SCREEN_W*SCALE,SCREEN_H*SCALE);this.overlay=layer(SCREEN_W*SCALE,SCREEN_H*SCALE);this.backdrop=layer(SCREEN_W,SCREEN_H);
+  // A detail page's scrolling body is drawn here first so its cut edges can fade out before it joins the overlay.
+  this.page=layer(SCREEN_W*SCALE,SCREEN_H*SCALE);
   this.texture=new THREE.CanvasTexture(this.canvas);
   this.texture.colorSpace=THREE.SRGBColorSpace;
   // The texture is re-uploaded every frame and shown at about its own size, so mipmaps would cost more than they give.
@@ -207,6 +221,13 @@ export class XmbRenderer{
   // the Start screen, fading out once it is passed (null until the first state says where to begin).
   this.shown={cat:0,items:categories.map(()=>0),detail:0,photo:0,scroll:0,top:null,bottom:null,reveal:0,folder:0,sub:0,game:0,start:null};
   this.hits=[];this.maxScroll=0;this.photos=new Map();this.wrapped=new Map();this.hover=null;this.skin='xmb';
+  this.loadFonts([`10px ${FONT}`,`600 10px ${FONT}`]);
+ }
+ // The canvas only uses a web font once it has loaded, and detail pages are laid out (and cached) with whatever was
+ // measured, so once the fonts arrive drop the cached layouts and redraw.
+ loadFonts(fonts){
+  if(!document.fonts)return;
+  Promise.all(fonts.map(font=>document.fonts.load(font))).then(()=>{this.wrapped.clear();this.dirty=true;this.poke();},()=>{});
  }
  setState(state){this.state=state;this.dirty=true;this.poke();}
  // 'xmb' is the PSP's own look; 'persona5' swaps the waves for a starburst and slashes and sets labels in Anton;
@@ -216,7 +237,8 @@ export class XmbRenderer{
  setSkin(skin){
   if(skin===this.skin)return;
   this.skin=skin;this.dirty=true;this.poke();
-  if(skin==='persona5')document.fonts?.load(`20px ${P5_FONT}`).then(()=>{this.dirty=true;this.poke();},()=>{});
+  if(skin==='persona5')this.loadFonts([`20px ${P5_FONT}`]);
+  if(skin==='bo2')this.loadFonts([`600 12px ${BO2_FONT}`,`700 12px ${BO2_FONT}`]);
  }
  get p5(){return this.skin==='persona5';}
  get gta(){return this.skin==='gta';}
@@ -344,11 +366,13 @@ export class XmbRenderer{
    if(!!p.link!==links)continue;
    ctx.globalAlpha=p.alpha;
    if(p.link){
-    ctx.beginPath();ctx.roundRect(p.x,p.y-10,p.width,20,10);
-    ctx.shadowColor=`rgba(255,255,255,${.4+.2*beat})`;ctx.shadowBlur=6*SCALE;ctx.fillStyle='rgba(255,255,255,.92)';ctx.fill();
+    // The selected link fills in: white on the PSP, the menu orange in Black Ops II, a red plate in Persona 5.
+    const fill=this.bo2?BO2_ORANGE:this.p5?P5_RED:'rgba(255,255,255,.94)', glow=this.bo2?'255,125,31':'255,255,255';
+    ctx.beginPath();ctx.roundRect(p.x,p.y-11,p.width,22,this.bo2||this.p5?0:11);
+    ctx.shadowColor=`rgba(${glow},${.35+.2*beat})`;ctx.shadowBlur=6*SCALE;ctx.fillStyle=fill;ctx.fill();
     ctx.shadowColor='transparent';ctx.shadowBlur=0;
-    ctx.strokeStyle=ctx.fillStyle='#1b1b1f';drawIcon(ctx,p.icon??'link',p.x+12,p.y,10);
-    ctx.font=`10px ${FONT}`;ctx.fillText(p.text,p.x+21,p.y+.5);
+    ctx.strokeStyle=ctx.fillStyle=this.p5?'#000':'#141417';drawIcon(ctx,p.icon??'link',p.x+12,p.y,10);
+    ctx.font=this.linkFont();ctx.fillText(p.text,p.x+22,p.y+.5);
     if(p.trailingIcon)drawIcon(ctx,p.trailingIcon,p.x+p.width-11,p.y,8);
    }else{
     ctx.shadowColor=`rgba(255,255,255,${.45+.25*beat})`;ctx.shadowBlur=(4+3*beat)*SCALE;
@@ -474,7 +498,7 @@ export class XmbRenderer{
     ctx.globalAlpha=visible*near;ctx.fillStyle=TEXT;ctx.textAlign='center';
     if(this.p5){ctx.font=`13px ${P5_FONT}`;ctx.fillText(category.label.toUpperCase(),x,CAT_Y+28);}
     else if(this.gta){ctx.font=`bold 11px ${FONT}`;ctx.fillStyle=BRIGHT;this.outlined(ctx,category.label,x,CAT_Y+27);}
-    else if(this.bo2){ctx.font=`bold 11px ${FONT}`;ctx.fillStyle=BRIGHT;ctx.fillText(category.label.toUpperCase(),x,CAT_Y+27);}
+    else if(this.bo2){ctx.font=`700 12px ${BO2_FONT}`;ctx.letterSpacing='1px';ctx.fillStyle=BRIGHT;ctx.fillText(category.label.toUpperCase(),x,CAT_Y+27);ctx.letterSpacing='0px';}
     else{ctx.font=`11px ${FONT}`;ctx.fillText(category.label,x,CAT_Y+27);}
    }
    if(live)this.hits.push({x:x-CAT_W/2,y:CAT_Y-24,w:CAT_W,h:46,action:{type:'FOCUS',cat:c}});
@@ -543,7 +567,7 @@ export class XmbRenderer{
   else drawIcon(ctx,item.icon,x,y,24*(.7+.3*near));
   if(labelAlpha>.01){
    ctx.globalAlpha=alpha*labelAlpha;ctx.textAlign='left';ctx.fillStyle=near>.5?BRIGHT:TEXT;
-   ctx.font=this.p5?`${13+2*near}px ${P5_FONT}`:`${this.gta||this.bo2?'bold ':''}${11+near}px ${FONT}`;
+   ctx.font=this.p5?`${13+2*near}px ${P5_FONT}`:this.bo2?`600 ${13+near}px ${BO2_FONT}`:`${this.gta?'bold ':''}${11+near}px ${FONT}`;
    // Persona 5's taller label and its plate (with the plate's offset shadow) need more room above the subtitle.
    const sub=itemSub(this.state,item), lift=this.p5?8:5, labelY=sub?y-lift*near:y, subY=y+(this.p5?3+7*near:8);
    const text=itemLabel(this.state,item), label=this.p5?text.toUpperCase():text;
@@ -558,6 +582,32 @@ export class XmbRenderer{
   }
   if(hit)this.hits.push({x:x-18,y:y-ROW_H/2,w:SCREEN_W-x+18,h:ROW_H,action:hit});
  }
+ // Each skin's type for standard detail pages: the title (and whether it's in capitals), the subtitle colour and the
+ // options layoutPage sets the body with. The PSP's own look is Inter throughout, with quiet grey section labels.
+ pageStyle(){
+  if(this.p5)return {title:`18px ${P5_FONT}`,upper:true,sub:TEXT,
+   layout:{accent:P5_RED,headFont:`13px ${P5_FONT}`,headH:17,roleFont:`14px ${P5_FONT}`,roleH:17,roleCase:text=>text.toUpperCase()}};
+  if(this.bo2)return {title:`700 19px ${BO2_FONT}`,upper:true,titleLs:'1px',sub:BO2_TEAL,
+   layout:{accent:BO2_ORANGE,headFont:`700 11px ${BO2_FONT}`,headH:14,headingTracking:1.2,roleFont:`700 13px ${BO2_FONT}`,roleH:16,roleCase:text=>text.toUpperCase(),orgColor:BO2_TEAL}};
+  return {title:`600 16px ${FONT}`,sub:MUTED,layout:{accent:BRIGHT,headFont:`600 8px ${FONT}`,headH:12,headColor:MUTED,headingTracking:1.2,headingRule:false}};
+ }
+ linkFont(){return this.bo2?`600 11px ${BO2_FONT}`:`500 10px ${FONT}`;}
+ // Draws a page body into its own layer, erases whatever falls outside the band from top down view units, fades the
+ // band's top and bottom edges where there is more to scroll to, then lays the result over the overlay.
+ body(ops,x,y,top,view,fadeTop,fadeBottom){
+  const ctx=this.ctx, page=this.page, bottom=top+view;
+  page.setTransform(1,0,0,1,0,0);page.clearRect(0,0,page.canvas.width,page.canvas.height);page.setTransform(SCALE,0,0,SCALE,0,0);
+  page.globalAlpha=1;page.globalCompositeOperation='source-over';page.textBaseline='top';page.textAlign='left';
+  this.ctx=page;
+  try{this.noShadow();this.drawPage(ops,x,y,top,bottom);}finally{this.ctx=ctx;}
+  page.globalCompositeOperation='destination-out';page.fillStyle='#000';
+  page.fillRect(0,0,SCREEN_W,top);page.fillRect(0,bottom,SCREEN_W,SCREEN_H-bottom);
+  const fade=(from,to)=>{const g=page.createLinearGradient(0,from,0,to);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');page.fillStyle=g;page.fillRect(0,Math.min(from,to),SCREEN_W,FADE);};
+  if(fadeTop)fade(top,top+FADE);
+  if(fadeBottom)fade(bottom,bottom-FADE);
+  page.globalCompositeOperation='source-over';
+  ctx.drawImage(page.canvas,0,0,SCREEN_W,SCREEN_H);
+ }
  detail(alpha,interactive){
   const ctx=this.ctx, state=this.state, item=categories[state.cat].items[state.item[state.cat]], {title,links=[]}=item.detail??{};
   if(!title)return;
@@ -565,7 +615,7 @@ export class XmbRenderer{
   const ink=editorial&&!this.p5&&!this.gta&&!this.bo2?'#fff5f1':BRIGHT;
   const muted=editorial?'#dacbce':TEXT;
   const accent=this.p5?P5_RED:this.bo2?BO2_ORANGE:this.gta&&editorial?'#ec6fae':editorial?'#f3d7d4':BRIGHT;
-  let bodyTop=BODY_TOP, actionY=item.detail.linksPosition==='header'?34:238;
+  let bodyTop=BODY_TOP, actionY=item.detail.linksPosition==='header'?37:FOOT_Y;
   ctx.globalAlpha=alpha;
   if(editorial&&!this.p5&&!this.gta&&!this.bo2){
    const colors=themeColors(state.theme),crimson=state.theme==='crimson';
@@ -573,7 +623,13 @@ export class XmbRenderer{
    gradient.addColorStop(0,crimson?'#642a30':colors[0]);
    gradient.addColorStop(.52,crimson?'#26090f':colors[1]);
    gradient.addColorStop(1,crimson?'#17080e':'#080b12');ctx.fillStyle=gradient;
-  }else ctx.fillStyle=this.p5?(editorial?'rgba(12,0,0,.85)':'rgba(12,0,0,.72)'):(editorial?'rgba(0,0,0,.8)':'rgba(0,0,0,.5)');
+  }else if(editorial||this.p5)ctx.fillStyle=this.p5?(editorial?'rgba(12,0,0,.85)':'rgba(12,0,0,.74)'):'rgba(0,0,0,.8)';
+  else{
+   // Standard pages: a scrim that deepens towards the bottom, so body text reads over the waves without a shadow.
+   const scrim=ctx.createLinearGradient(0,0,0,SCREEN_H);
+   scrim.addColorStop(0,this.bo2?'rgba(3,5,6,.8)':'rgba(0,0,0,.52)');scrim.addColorStop(1,this.bo2?'rgba(3,5,6,.9)':'rgba(0,0,0,.72)');
+   ctx.fillStyle=scrim;
+  }
   ctx.fillRect(0,0,SCREEN_W,SCREEN_H);
   for(const image of item.detail.backgroundImages??[])this.pageImage({...image,fit:'contain'},image.x,image.y);
   if(editorial){
@@ -607,44 +663,51 @@ export class XmbRenderer{
    actionY=introBottom-10; // Align the button bottom with the introduction’s last line box.
    const divider=introBottom+7;ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(30,divider,412,.5);bodyTop=divider+10;
   }else{
-   if(this.p5){ctx.fillStyle=P5_RED;ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(SCREEN_W*.62,10);ctx.lineTo(SCREEN_W*.58,50);ctx.lineTo(0,52);ctx.closePath();ctx.fill();}
-   ctx.strokeStyle=BRIGHT;this.shadow(3);drawIcon(ctx,item.detail.icon??item.icon,38,34,22);
-   ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;
-   if(this.p5){ctx.font=`18px ${P5_FONT}`;ctx.fillText(title.toUpperCase(),58,30);}
-   else{ctx.font=`bold 15px ${FONT}`;ctx.fillText(title,58,31);}
-   const sub=item.detail.sub??item.sub;
-   if(sub){ctx.fillStyle=TEXT;ctx.font=`8.5px ${FONT}`;ctx.fillText(sub,58,45);}
-   this.noShadow();ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(28,54,SCREEN_W-56,.6);
+   // Icon, title and subtitle on the page margin, then a divider (Black Ops II adds its orange tick and marker).
+   const style=this.pageStyle(), sub=item.detail.sub??item.sub, titleY=sub?28:32;
+   if(this.p5){ctx.fillStyle=P5_RED;ctx.beginPath();ctx.moveTo(0,12);ctx.lineTo(SCREEN_W*.62,8);ctx.lineTo(SCREEN_W*.58,50);ctx.lineTo(0,52);ctx.closePath();ctx.fill();}
+   if(this.bo2){ctx.fillStyle=BO2_ORANGE;ctx.fillRect(MARGIN-12,20,3,26);}
+   ctx.strokeStyle=BRIGHT;this.shadow(2);drawIcon(ctx,item.detail.icon??item.icon,MARGIN+10,32,20);
+   ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;ctx.font=style.title;
+   if(style.titleLs)ctx.letterSpacing=style.titleLs;
+   ctx.fillText(style.upper?title.toUpperCase():title,MARGIN+30,titleY);ctx.letterSpacing='0px';
+   if(sub){ctx.fillStyle=style.sub;ctx.font=`8.5px ${FONT}`;ctx.fillText(sub,MARGIN+30,titleY+15);}
+   this.noShadow();
+   ctx.fillStyle=this.bo2?'rgba(143,207,200,.28)':'rgba(255,255,255,.2)';ctx.fillRect(MARGIN,54,SCREEN_W-MARGIN*2,.6);
+   if(this.bo2){ctx.fillStyle=BO2_ORANGE;ctx.fillRect(MARGIN,53.6,28,1.4);}
   }
   const key=`${item.id}:${this.skin}`;
-  if(!this.wrapped.has(key))this.wrapped.set(key,layoutPage(ctx,item.detail,SCREEN_W-68,{
-   accent:editorial&&this.p5?ink:accent, headFont:editorial?`600 7px ${this.p5?P5_FONT:EDITORIAL_FONT}`:this.p5?`13px ${P5_FONT}`:`bold 9px ${FONT}`, headH:editorial?10:this.p5?17:12,
-   ...(editorial?{editorial:true,fontFamily:EDITORIAL_FONT,bodySize:9,bodyLineH:12,ink,muted,headingTracking:.55,headingRule:false,listMarker:'bar',listGap:10,listColor:ink,...item.detail.bodyStyle}:{})}));
+  const bodyX=editorial?30:MARGIN, bodyWidth=editorial?SCREEN_W-68:SCREEN_W-MARGIN*2-14;
+  if(!this.wrapped.has(key))this.wrapped.set(key,layoutPage(ctx,item.detail,bodyWidth,editorial?{
+   accent:this.p5?ink:accent, headFont:`600 7px ${this.p5?P5_FONT:EDITORIAL_FONT}`, headH:10,
+   editorial:true,fontFamily:EDITORIAL_FONT,bodySize:9,bodyLineH:12,ink,muted,headingTracking:.55,headingRule:false,listMarker:'bar',listGap:10,listColor:ink,...item.detail.bodyStyle}
+   :this.pageStyle().layout));
   const headerLinks=editorial||item.detail.linksPosition==='header';
-  const page=this.wrapped.get(key), view=editorial?240-bodyTop:BODY_BOTTOM-BODY_TOP+(links.length&&!headerLinks?0:20), total=page.height;
+  // Standard pages keep one body band whether or not they have footer links, so the hint never sits on the text.
+  const page=this.wrapped.get(key), view=editorial?240-bodyTop:BODY_BOTTOM-BODY_TOP, total=page.height+(editorial?0:12);
   this.maxScroll=Math.ceil(Math.max(0,total-view)/SCROLL_STEP);
-  ctx.save();ctx.beginPath();ctx.rect(0,bodyTop,SCREEN_W,view);ctx.clip();
-  if(editorial)this.noShadow();else this.shadow(2);ctx.textBaseline='top';ctx.textAlign='left';
-  this.drawPage(page.ops,30,bodyTop+(editorial?0:4)-this.shown.scroll*SCROLL_STEP,bodyTop,bodyTop+view);
-  ctx.restore();this.noShadow();
+  const scroll=this.shown.scroll*SCROLL_STEP;
+  this.body(page.ops,bodyX,bodyTop+(editorial?0:6)-scroll,bodyTop,view,scroll>1,total>view&&scroll<this.maxScroll*SCROLL_STEP-1);
   if(this.maxScroll>0){
-   const track=view-8, thumb=Math.max(16,track*view/total), progress=Math.min(1,this.shown.scroll/this.maxScroll);
-   ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(SCREEN_W-24,bodyTop+4,2,track);
-   ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(SCREEN_W-24,bodyTop+4+(track-thumb)*progress,2,thumb);
+   const track=view-8, thumb=Math.max(18,track*view/total), progress=Math.min(1,this.shown.scroll/this.maxScroll), barX=editorial?SCREEN_W-24:SCREEN_W-MARGIN-2;
+   ctx.fillStyle='rgba(255,255,255,.12)';ctx.beginPath();ctx.roundRect(barX,bodyTop+4,2,track,1);ctx.fill();
+   ctx.fillStyle=this.bo2?BO2_ORANGE:'rgba(255,255,255,.75)';ctx.beginPath();ctx.roundRect(barX,bodyTop+4+(track-thumb)*progress,2,thumb,1);ctx.fill();
   }
-  ctx.textBaseline='middle';ctx.font=`10px ${FONT}`;
-  const linkWidth=link=>ctx.measureText(link.label).width+30+(link.trailingIcon?14:0);
-  const actionsRight=editorial?442:SCREEN_W-28; // Match the editorial divider and body width.
-  let x=headerLinks?actionsRight-links.reduce((sum,link)=>sum+linkWidth(link)+8,0)+8:30;
-  const y=actionY;
+  ctx.textBaseline='middle';ctx.font=this.linkFont();
+  const linkLabel=link=>link.label;
+  const linkWidth=link=>ctx.measureText(linkLabel(link)).width+32+(link.trailingIcon?14:0);
+  const actionsRight=editorial?442:SCREEN_W-MARGIN; // Match the divider and body width.
+  let x=headerLinks?actionsRight-links.reduce((sum,link)=>sum+linkWidth(link)+8,0)+8:MARGIN;
+  const y=headerLinks?actionY:FOOT_Y;
   links.forEach((link,i)=>{
-   const width=linkWidth(link), selected=i===state.link;
+   const width=linkWidth(link), selected=i===state.link, label=linkLabel(link);
    if(interactive&&this.hovering(x,y-12,width,24))this.glow(x+width/2,y,width*.7);
-   if(selected)this.pulses.push({link:true,text:link.label,icon:link.icon,trailingIcon:link.trailingIcon,x,y,width,alpha:ctx.globalAlpha});
+   if(selected)this.pulses.push({link:true,text:label,icon:link.icon,trailingIcon:link.trailingIcon,x,y,width,alpha:ctx.globalAlpha});
    else{
-    ctx.beginPath();ctx.roundRect(x,y-10,width,20,10);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=.8;ctx.stroke();
+    ctx.beginPath();ctx.roundRect(x,y-11,width,22,this.bo2||this.p5?0:11);
+    ctx.strokeStyle=this.bo2?'rgba(143,207,200,.55)':'rgba(255,255,255,.5)';ctx.lineWidth=.8;ctx.stroke();
     ctx.strokeStyle=ctx.fillStyle=TEXT;drawIcon(ctx,link.icon??'link',x+12,y,10);
-    ctx.textAlign='left';ctx.fillText(link.label,x+21,y+.5);
+    ctx.textAlign='left';ctx.fillText(label,x+22,y+.5);
     if(link.trailingIcon)drawIcon(ctx,link.trailingIcon,x+width-11,y,8);
    }
    if(interactive)this.hits.push({x,y:y-12,w:width,h:24,action:{type:'CONFIRM',link:i}});
@@ -693,9 +756,10 @@ export class XmbRenderer{
  }
  hint(label,interactive){
   const ctx=this.ctx;
-  ctx.font=`9px ${FONT}`;ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillStyle=TEXT;this.shadow(2);
-  ctx.fillText(label,SCREEN_W-28,258);this.noShadow();
-  if(interactive)this.hits.push({x:SCREEN_W-90,y:248,w:70,h:20,action:{type:'BACK'}});
+  ctx.font=this.bo2?`600 10px ${BO2_FONT}`:`500 9px ${FONT}`;ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillStyle=TEXT;this.shadow(2);
+  if(this.bo2)ctx.letterSpacing='.8px';
+  ctx.fillText(this.bo2?label.toUpperCase():label,SCREEN_W-MARGIN,FOOT_Y);this.noShadow();ctx.letterSpacing='0px';
+  if(interactive)this.hits.push({x:SCREEN_W-MARGIN-80,y:FOOT_Y-10,w:88,h:24,action:{type:'BACK'}});
  }
  photoView(alpha,interactive){
   const ctx=this.ctx, state=this.state, items=categories[state.cat].items, item=items[state.item[state.cat]];
@@ -703,7 +767,7 @@ export class XmbRenderer{
   // Only the photos count: items like Leave a memo share the column but the photo view steps past them.
   const photos=items.filter(entry=>entry.photo), place=photos.indexOf(item);
   ctx.globalAlpha=alpha;ctx.fillStyle='rgba(0,0,0,.92)';ctx.fillRect(0,0,SCREEN_W,SCREEN_H);
-  const entry=this.photo(item.photo), area={x:20,y:10,w:SCREEN_W-40,h:224};
+  const entry=this.photo(item.photo), area={x:20,y:10,w:SCREEN_W-40,h:222};
   if(entry.ok){
    const {naturalWidth:w,naturalHeight:h}=entry.image, scale=Math.min(area.w/w,area.h/h);
    ctx.drawImage(entry.image,area.x+(area.w-w*scale)/2,area.y+(area.h-h*scale)/2,w*scale,h*scale);
@@ -712,9 +776,9 @@ export class XmbRenderer{
    ctx.fillStyle=TEXT;ctx.font=`9px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
    ctx.fillText(entry.failed?`Add a photo at public${item.photo}`:'Loading…',SCREEN_W/2,area.y+area.h/2+24);
   }
-  ctx.font=`11px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;this.shadow(2);
-  ctx.fillText(item.caption??item.label,SCREEN_W/2,248);
-  ctx.font=`9px ${FONT}`;ctx.fillStyle=TEXT;ctx.textAlign='left';ctx.fillText(`${place+1} / ${photos.length}`,28,258);
+  ctx.font=`500 11px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;this.shadow(2);
+  ctx.fillText(item.caption??item.label,SCREEN_W/2,FOOT_Y);
+  ctx.font=`500 9px ${FONT}`;ctx.fillStyle=MUTED;ctx.textAlign='left';ctx.fillText(`${place+1} / ${photos.length}`,MARGIN,FOOT_Y);
   if(photos.length>1){ctx.font=`20px ${FONT}`;ctx.textAlign='center';ctx.fillText('‹',10,area.y+area.h/2);ctx.fillText('›',SCREEN_W-10,area.y+area.h/2);}
   this.noShadow();
   if(interactive){
@@ -730,27 +794,28 @@ export class XmbRenderer{
   const ctx=this.ctx, game=this.state.game, now=performance.now();
   if(!game)return;
   const rounds=ROUNDS.length, round=ROUNDS[game.round], accent=this.p5?P5_RED:this.bo2?BO2_ORANGE:BRIGHT;
-  ctx.globalAlpha=alpha;ctx.fillStyle=this.p5?'rgba(12,0,0,.72)':'rgba(0,0,0,.55)';ctx.fillRect(0,0,SCREEN_W,SCREEN_H);
+  ctx.globalAlpha=alpha;ctx.fillStyle=this.p5?'rgba(12,0,0,.74)':this.bo2?'rgba(3,5,6,.82)':'rgba(0,0,0,.6)';ctx.fillRect(0,0,SCREEN_W,SCREEN_H);
   // A wrong button flashes the screen red and shakes the tiles.
   const miss=game.missAt?clamp01(1-(now-game.missAt)/350):0;
   if(miss>0){ctx.fillStyle=`rgba(220,30,40,${.3*miss})`;ctx.fillRect(0,0,SCREEN_W,SCREEN_H);}
-  ctx.strokeStyle=BRIGHT;this.shadow(3);drawIcon(ctx,'game',38,34,22);
-  ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;
-  if(this.p5){ctx.font=`18px ${P5_FONT}`;ctx.fillText('BUTTON RUSH',58,30);}
-  else{ctx.font=`bold 15px ${FONT}`;ctx.fillText('Button Rush',58,31);}
-  this.noShadow();ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(28,54,SCREEN_W-56,.6);
+  const style=this.pageStyle();
+  ctx.strokeStyle=BRIGHT;this.shadow(2);drawIcon(ctx,'game',MARGIN+10,32,20);
+  ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=BRIGHT;ctx.font=style.title;
+  if(style.titleLs)ctx.letterSpacing=style.titleLs;
+  ctx.fillText(style.upper?'BUTTON RUSH':'Button Rush',MARGIN+30,32);ctx.letterSpacing='0px';
+  this.noShadow();ctx.fillStyle=this.bo2?'rgba(143,207,200,.28)':'rgba(255,255,255,.2)';ctx.fillRect(MARGIN,54,SCREEN_W-MARGIN*2,.6);
   const centre=(text,y,font,color=BRIGHT)=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,SCREEN_W/2,y);};
-  const big=size=>this.p5?`${size+4}px ${P5_FONT}`:`bold ${size}px ${FONT}`;
+  const big=size=>this.p5?`${size+4}px ${P5_FONT}`:this.bo2?`700 ${size+4}px ${BO2_FONT}`:`600 ${size}px ${FONT}`;
   this.shadow(2);
   if(game.status==='title'){
    this.controlsGuide();
   }
   else if(game.status==='ready'||game.status==='play'){
    const left=game.status==='play'?Math.max(0,game.endsAt-now):round.time, hurry=left<HURRY;
-   ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(28,70,SCREEN_W-56,4);
-   ctx.fillStyle=hurry?'#ff4d4d':accent;ctx.fillRect(28,70,(SCREEN_W-56)*left/round.time,4);
-   ctx.font=`9px ${FONT}`;ctx.fillStyle=TEXT;ctx.textAlign='left';ctx.fillText(`Round ${game.round+1} / ${rounds}`,28,84);
-   ctx.textAlign='right';ctx.fillStyle=hurry?'#ff8080':TEXT;ctx.fillText(`${(left/1000).toFixed(1)} s`,SCREEN_W-28,84);
+   ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(MARGIN,70,SCREEN_W-MARGIN*2,4);
+   ctx.fillStyle=hurry?'#ff4d4d':accent;ctx.fillRect(MARGIN,70,(SCREEN_W-MARGIN*2)*left/round.time,4);
+   ctx.font=`9px ${FONT}`;ctx.fillStyle=TEXT;ctx.textAlign='left';ctx.fillText(`Round ${game.round+1} / ${rounds}`,MARGIN,84);
+   ctx.textAlign='right';ctx.fillStyle=hurry?'#ff8080':TEXT;ctx.fillText(`${(left/1000).toFixed(1)} s`,SCREEN_W-MARGIN,84);
    if(game.status==='ready'){
     centre(this.p5?`ROUND ${game.round+1}`:`Round ${game.round+1}`,136,big(26),accent);
    }else{
